@@ -19,6 +19,8 @@ import type { ReportDependencyCleanup } from "../hooks/useDependencyCleanupNotic
 import { useTheme } from "../contexts/ThemeContext";
 import { useI18n } from "../contexts/I18nContext";
 import { useBrowserAccess } from "../contexts/BrowserAccessContext";
+import { useAgentNotifications } from "../contexts/AgentNotificationsContext";
+import { agentText, formatElapsed } from "./agent/agent-i18n";
 import { useRecordLinkIndices } from "../contexts/TaskIdIndexContext";
 import { TaskChecklistSection, TaskComments, TaskTextSection } from "./TaskSections";
 import { ProgressRing } from "./AcceptanceCriteriaProgress";
@@ -162,8 +164,10 @@ export default function TaskDetails({
   ...propertyOptions
 }: Props) {
   const { theme } = useTheme();
-  const { t, tPlural } = useI18n();
+  const { locale, t, tPlural } = useI18n();
   const { apiClient, canWrite } = useBrowserAccess();
+  const { openDispatchModal, runsByTaskId, cancelRun } = useAgentNotifications();
+  const taskRuns = task ? runsByTaskId.get(task.id) ?? [] : [];
   const recordLinkIndices = useRecordLinkIndices();
   const isCreateMode = !task;
   const capabilities = useMemo(
@@ -1331,14 +1335,30 @@ export default function TaskDetails({
   const pageActions = isEditing ? (
     editActions
   ) : canEditPreview ? (
-    <Button
-      variant="secondary"
-      leadingIcon={<EditPencilIcon />}
-      disabled={demoting}
-      onClick={() => setMode("edit")}
-    >
-      {t("common.edit")}
-    </Button>
+    <div className="flex items-center gap-1.5">
+      {task && !isOpenDraft && (
+        <Button
+          variant="primary"
+          leadingIcon={
+            <svg viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M14 2L7.5 8.5M14 2l-4.2 12-2.3-5.5L2 6.2 14 2z" />
+            </svg>
+          }
+          disabled={demoting}
+          onClick={() => openDispatchModal(task)}
+        >
+          {agentText(locale, "quickDispatch")}
+        </Button>
+      )}
+      <Button
+        variant="secondary"
+        leadingIcon={<EditPencilIcon />}
+        disabled={demoting}
+        onClick={() => setMode("edit")}
+      >
+        {t("common.edit")}
+      </Button>
+    </div>
   ) : canRestore || canDelete ? (
     <ArchivedRecordActions
       canRestore={canRestore}
@@ -1380,6 +1400,50 @@ export default function TaskDetails({
         );
       })}
       {demoting && <p role="status" className="text-sm text-ink-2">{t("taskDetails.movingToDrafts")}</p>}
+      {task && taskRuns.length > 0 && (
+        <div className="rounded-control border border-line bg-paper/70 px-3 py-2 text-xs">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-semibold text-ink">{agentText(locale, "recentRunsTitle")}</span>
+            <span className="font-mono text-[11px] text-ink-3 tabular-nums">{taskRuns.length}</span>
+          </div>
+          <ul className="mt-1.5 space-y-1">
+            {taskRuns.slice(0, 3).map((run) => (
+              <li key={run.id} className="flex flex-wrap items-center gap-2 text-ink-2">
+                <span className="inline-flex items-center gap-1 font-medium text-ink">
+                  {run.status === "running" && <span className="agent-pulse-dot size-1.5 rounded-circle bg-accent-strong" />}
+                  {run.agentName}
+                </span>
+                <span className="rounded-chip border border-line-soft bg-surface px-1.5 py-0.5 text-[10.5px]">
+                  {run.status === "running"
+                    ? agentText(locale, "statusRunning")
+                    : run.status === "succeeded"
+                      ? agentText(locale, "statusSucceeded")
+                      : run.status === "failed"
+                        ? agentText(locale, "statusFailed")
+                        : agentText(locale, "statusCanceled")}
+                </span>
+                <span className="font-mono text-[11px] text-ink-3 tabular-nums">
+                  {formatElapsed(run.startedAt, run.finishedAt, locale)}
+                </span>
+                {(run.summary || run.error) && (
+                  <span className={`min-w-0 flex-1 truncate ${run.error ? "text-blocked" : "text-ink-2"}`}>
+                    {run.error || run.summary}
+                  </span>
+                )}
+                {run.status === "running" && (
+                  <button
+                    type="button"
+                    onClick={() => void cancelRun(run.id)}
+                    className="rounded-chip border border-blocked/30 bg-blocked-bg px-1.5 py-0.5 text-[11px] font-medium text-blocked focus-ring"
+                  >
+                    {agentText(locale, "cancelRun")}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {newVersionAvailable && mode === "edit" && (
         <NewerVersionNotice
           message={t("taskDetails.newerVersion")}

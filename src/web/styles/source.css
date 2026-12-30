@@ -103,6 +103,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 @import "./treemap.css";
 @import "./workspace-overview.css";
 @import "./motion.css";
+@import "./personal-theme.css";
 @import '@uiw/react-markdown-preview/markdown.css';
 
 @source not inline("{rounded-full}");
@@ -169,8 +170,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     --ease-in-quart: cubic-bezier(0.5, 0, 0.75, 0);
     --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 
-    --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
-    --font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --font-sans: "Geist", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Source Han Sans SC", "Microsoft YaHei", sans-serif;
+    --font-mono: "Geist Mono", "SF Mono", ui-monospace, "JetBrains Mono", Menlo, "Noto Sans Mono CJK SC", Consolas, monospace;
     /* Text is shown as typed. With standard ligatures, both typefaces draw "->", "<--" and similar as arrows, and
        Geist Mono joins " --" into one long dash. Tailwind applies the sans setting to all text and form controls,
        and the mono setting to font-mono, code, kbd, samp and pre. The mono setting refers to the sans one, so the

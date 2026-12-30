@@ -2,11 +2,12 @@ import { useWorkspace } from '../contexts/WorkspaceContext';
 import WorkspaceNavigation from './WorkspaceNavigation';
 import { useState, useEffect, useCallback, memo, type ComponentType, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { NavLink, useLocation } from 'react-router-dom';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { Tooltip } from 'react-tooltip';
 import { type Decision, type Document } from '../../types';
 import { useBrowserAccess } from '../contexts/BrowserAccessContext';
 import { useI18n } from '../contexts/I18nContext';
+import { NotificationCenterTrigger } from './agent/NotificationCenter';
 import ErrorBoundary from './ErrorBoundary';
 import BrandMark from './BrandMark';
 import { MilestoneIcon } from './ui/icons';
@@ -144,6 +145,11 @@ const SideNavigation = memo(function SideNavigation({
 	const [searchQuery, setSearchQuery] = useState('');
 	const [version, setVersion] = useState<string>('');
 	const location = useLocation();
+	const navigate = useNavigate();
+	const openTaskById = useCallback((taskId: string) => {
+		onCloseDrawer?.();
+		navigate(`/board/${encodeURIComponent(taskId)}`);
+	}, [navigate, onCloseDrawer]);
 
 	useEffect(() => {
 		localStorage.setItem('sideNavCollapsed', JSON.stringify(desktopCollapsed));
@@ -250,22 +256,26 @@ const SideNavigation = memo(function SideNavigation({
 			{isCollapsed ? (
 				<div className="flex shrink-0 flex-col items-center gap-1 px-2 pt-2 pb-1">
 					<BrandMark href="/" iconOnly label={t('nav.overview')} tooltipId="sidebar-tooltip" />
+					{canWrite && <NotificationCenterTrigger collapsed onOpenTaskById={openTaskById} />}
 					<IconButton label={t('nav.expandSidebar')} onClick={toggleCollapse}>
 						<ChevronRightIcon />
 					</IconButton>
 				</div>
 			) : (
-				<div className="flex h-12 shrink-0 items-center gap-2 pl-4 pr-2">
+				<div className="flex h-12 shrink-0 items-center gap-1.5 pl-4 pr-2">
 					<BrandMark href="/" label={t('nav.overview')} onClick={onCloseDrawer} />
-					{onCloseDrawer ? (
-						<IconButton label={t('nav.closeMenu')} touchTarget onClick={onCloseDrawer}>
-							<CloseIcon />
-						</IconButton>
-					) : (
-						<IconButton label={t('nav.collapseSidebar')} onClick={toggleCollapse}>
-							<ChevronLeftIcon />
-						</IconButton>
-					)}
+					<div className="ml-auto flex items-center gap-0.5">
+						{canWrite && <NotificationCenterTrigger onOpenTaskById={openTaskById} />}
+						{onCloseDrawer ? (
+							<IconButton label={t('nav.closeMenu')} touchTarget onClick={onCloseDrawer}>
+								<CloseIcon />
+							</IconButton>
+						) : (
+							<IconButton label={t('nav.collapseSidebar')} onClick={toggleCollapse}>
+								<ChevronLeftIcon />
+							</IconButton>
+						)}
+					</div>
 				</div>
 			)}
 

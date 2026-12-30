@@ -46,6 +46,12 @@ import {
 	projectPagePaths,
 	workspacePageAddresses,
 } from "../web/lib/workspace.ts";
+import {
+	AgentDispatchManager,
+	DispatchConflictError,
+	DispatchNotFoundError,
+	discoverLocalAgents,
+} from "./agent-dispatch.ts";
 import { GROMA_PLUGIN_PREFIX, GROMA_WORK_ROUTE_PREFIX, GromaPluginHost, hasGromaArchitecture } from "./groma-plugin.ts";
 import { BrowserProject, type ProjectSocketData } from "./project.ts";
 import { workspaceRecordEvents } from "./record-events.ts";
@@ -197,6 +203,7 @@ export class BacklogServer {
 	standaloneProject?: BrowserProject;
 	private workspace?: { root: string; file: string; projects: WorkspaceProject[] };
 	private gromaPlugin: GromaPluginHost;
+	private agentDispatch: AgentDispatchManager;
 	private reopenPath?: string;
 	private setupState: "ready" | "busy" | "done" = "ready";
 	private readonly overviewWatch = new WorkspaceWatch();
@@ -215,6 +222,22 @@ export class BacklogServer {
 		private readonly setup?: { reopen: (root: string) => Promise<BrowserTarget> },
 	) {
 		this.gromaPlugin = this.mountTarget(project);
+		const rootDir =
+			typeof project === "string"
+				? resolve(project)
+				: project.root
+					? resolve(project.root)
+					: resolveSuperprojectRoot(project.file);
+		this.agentDispatch = new AgentDispatchManager(rootDir, {
+			broadcast: (event) => {
+				const allProjects = this.standaloneProject ? [this.standaloneProject] : [...this.projects.values()];
+				for (const p of allProjects) p.broadcastCustomEvent(event);
+			},
+			onTaskMutated: () => {
+				const allProjects = this.standaloneProject ? [this.standaloneProject] : [...this.projects.values()];
+				for (const p of allProjects) p.notifyTasksChanged();
+			},
+		});
 	}
 
 	private mountTarget(project: BrowserTarget): GromaPluginHost {
@@ -457,6 +480,99 @@ export class BacklogServer {
 				const projectId = new URL(req.url).searchParams.get("project")?.trim() || undefined;
 				const result = await this.gromaPlugin.installGromaCli({ projectId, canInstall: true });
 				return Response.json(result, { status: result.success ? 200 : 500 });
+			},
+		});
+		const ensureLoopback = () =>
+			this.loopbackOnly
+				? undefined
+				: Response.json({ error: "Agent dispatch is only available on a local loopback server." }, { status: 403 });
+		addHandlers("/api/agents", {
+			GET: async () => {
+				const denied = ensureLoopback();
+				if (denied) return denied;
+				const { agents, miraOnline } = await discoverLocalAgents();
+				const defaultWorkdir = this.standaloneProject?.core.filesystem.rootDir ?? this.workspace?.root ?? process.cwd();
+				return Response.json({ agents, miraOnline, defaultWorkdir });
+			},
+		});
+		addHandlers("/api/agents/runs", {
+			GET: (req) => {
+				const denied = ensureLoopback();
+				if (denied) return denied;
+				const taskId = new URL(req.url).searchParams.get("taskId")?.trim() || undefined;
+				return Response.json({ runs: this.agentDispatch.listRuns(taskId) });
+			},
+		});
+		addHandlers("/api/agents/dispatch", {
+			POST: async (req) => {
+				const denied = ensureLoopback();
+				if (denied) return denied;
+				let body: Record<string, unknown>;
+				try {
+					body = (await req.json()) as Record<string, unknown>;
+				} catch {
+					return Response.json({ error: "Invalid JSON payload." }, { status: 400 });
+				}
+				const projectId =
+					typeof body.projectId === "string" && body.projectId.trim() ? body.projectId.trim() : undefined;
+				const targetProject =
+					this.standaloneProject ??
+					(projectId ? this.projects.get(projectId) : (this.projects.get(".") ?? [...this.projects.values()][0]));
+				if (!targetProject) {
+					return Response.json({ error: "No active project available for dispatch." }, { status: 404 });
+				}
+				try {
+					const run = await this.agentDispatch.dispatchTask(targetProject.core, {
+						projectId: targetProject.id,
+						taskId: typeof body.taskId === "string" ? body.taskId : "",
+						agentId: typeof body.agentId === "string" ? body.agentId : "",
+						instruction: typeof body.instruction === "string" ? body.instruction : undefined,
+						workdir: typeof body.workdir === "string" ? body.workdir : undefined,
+						moveToInProgress: typeof body.moveToInProgress === "boolean" ? body.moveToInProgress : true,
+						useWorktree: typeof body.useWorktree === "boolean" ? body.useWorktree : false,
+					});
+					return Response.json({ run }, { status: 202 });
+				} catch (error) {
+					if (error instanceof DispatchConflictError) {
+						return Response.json({ error: error.message }, { status: 409 });
+					}
+					if (error instanceof DispatchNotFoundError) {
+						return Response.json({ error: error.message }, { status: 404 });
+					}
+					return Response.json({ error: error instanceof Error ? error.message : String(error) }, { status: 400 });
+				}
+			},
+		});
+		addHandlers("/api/agents/runs/:id/cancel", {
+			POST: (req) => {
+				const denied = ensureLoopback();
+				if (denied) return denied;
+				try {
+					const run = this.agentDispatch.cancelRun(req.params.id);
+					return Response.json({ run });
+				} catch (error) {
+					if (error instanceof DispatchNotFoundError) {
+						return Response.json({ error: error.message }, { status: 404 });
+					}
+					return Response.json({ error: error instanceof Error ? error.message : String(error) }, { status: 400 });
+				}
+			},
+		});
+		addHandlers("/api/notifications", {
+			GET: () => {
+				const denied = ensureLoopback();
+				if (denied) return denied;
+				return Response.json(this.agentDispatch.listNotifications());
+			},
+		});
+		addHandlers("/api/notifications/read", {
+			POST: async (req) => {
+				const denied = ensureLoopback();
+				if (denied) return denied;
+				const body = (await req.json().catch(() => ({}))) as { id?: unknown };
+				const id = typeof body.id === "string" && body.id.trim() ? body.id.trim() : undefined;
+				const unreadCount = this.agentDispatch.markRead(id);
+				return Response.json({ unreadCount });
 			},
 		});
 		const workspaceTarget = this.workspace?.root ?? this.workspace?.file;
@@ -831,6 +947,7 @@ export class BacklogServer {
 		this.recordConnections = new AbortController();
 		const drained = this.server?.stop();
 		const gromaStopped = this.gromaPlugin.stop();
+		this.agentDispatch.stopAll();
 		const projects = this.standaloneProject ? [this.standaloneProject] : [...this.projects.values()];
 		for (const project of projects) project.closeSockets();
 		try {

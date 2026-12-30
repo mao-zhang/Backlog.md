@@ -211,6 +211,16 @@ export class BrowserProject {
 		this.broadcast("config-updated");
 	}
 
+	/** Broadcast a structured custom event (e.g., agent run status or UI notification) to connected clients. */
+	broadcastCustomEvent(payload: Record<string, unknown>): void {
+		this.broadcast(payload as unknown as BrowserLoadingState);
+	}
+
+	/** Trigger a debounced tasks refresh across all connected clients. */
+	notifyTasksChanged(): void {
+		this.broadcastDataUpdated();
+	}
+
 	private publishBrowserLoadingState(state: BrowserLoadingState) {
 		this.browserLoadingState = state;
 		this.broadcast(state);

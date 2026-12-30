@@ -2,6 +2,9 @@ import React from 'react';
 import { type Task } from '../../types';
 import { openQuestionCount as countOpenQuestions } from '../../utils/task-questions';
 import { useI18n } from '../contexts/I18nContext';
+import { useBrowserAccess } from '../contexts/BrowserAccessContext';
+import { useAgentNotifications } from '../contexts/AgentNotificationsContext';
+import { agentText } from './agent/agent-i18n';
 import { readSubtaskLevel, type SubtaskLevels, type TaskNesting } from '../lib/task-nesting';
 import { taskMotionKey } from '../lib/task-motion';
 import { getAcceptanceCriteriaProgressCounts } from '../../core/task-detail';
@@ -100,6 +103,9 @@ const TaskCard: React.FC<TaskCardProps> = ({
 }) => {
   const [isDragging, setIsDragging] = React.useState(false);
   const { locale, t, tPlural } = useI18n();
+  const { canWrite } = useBrowserAccess();
+  const { runningByTaskId, openDispatchModal } = useAgentNotifications();
+  const activeRuns = runningByTaskId.get(task.id) ?? [];
   const [showBranchTooltip, setShowBranchTooltip] = React.useState(false);
   const subtasksId = React.useId();
   const { progress: subtaskProgress, isOpen: areSubtasksOpen } = readSubtaskLevel(task, task.id, nesting, subtaskLevels, statuses);
@@ -224,7 +230,8 @@ const TaskCard: React.FC<TaskCardProps> = ({
           the subtask bar and the subtask rows stop their clicks, so none of those opens the card as well.
           The 10px corner radius is also in SubtaskBar, which rounds its fill 9px: this radius minus the 1px border. */}
       <div
-        className={`rounded-[10px] border bg-surface shadow-2xs transition-all duration-200 ${
+        data-task-card={task.id}
+        className={`group rounded-[10px] border bg-surface ${
           isFromOtherBranch ? 'cursor-not-allowed border-dashed border-line' : 'cursor-pointer border-line hover:border-ink-3'
         } ${
           isDragging || (isSelected && isSelectionDragging) ? 'opacity-50 transform rotate-2 scale-105' : ''
@@ -246,9 +253,27 @@ const TaskCard: React.FC<TaskCardProps> = ({
               <ParentTaskLink task={task} parent={nesting.all.parentOf(task)} />
             )}
             <span className="min-w-0 font-mono text-xs font-medium text-ink-3 wrap-anywhere">{task.id}</span>
-            <span className="ml-auto flex shrink-0 items-center gap-2">
+            <span className="ml-auto flex shrink-0 items-center gap-1.5">
               <OpenQuestionsMark task={task} />
               <AcceptanceCriteriaProgress task={task} density="card" />
+              {canWrite && !isFromOtherBranch && (
+                <button
+                  type="button"
+                  title={agentText(locale, 'quickDispatch')}
+                  aria-label={`${agentText(locale, 'quickDispatch')} ${task.id}`}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    openDispatchModal(task);
+                  }}
+                  onMouseDown={(event) => event.stopPropagation()}
+                  className="inline-flex size-6 items-center justify-center rounded-[5px] text-ink-3 opacity-70 transition-all hover:bg-accent-strong/12 hover:text-accent-text hover:opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100 focus-ring"
+                >
+                  <svg viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M14 2L7.5 8.5M14 2l-4.2 12-2.3-5.5L2 6.2 14 2z" />
+                  </svg>
+                </button>
+              )}
             </span>
           </div>
 
@@ -270,6 +295,14 @@ const TaskCard: React.FC<TaskCardProps> = ({
           </h4>
 
           <div className="mt-2 flex flex-wrap gap-1 empty:hidden">
+            {activeRuns.length > 0 && (
+              <span className="inline-flex items-center gap-1.5 rounded-chip border border-accent-strong/30 bg-accent-strong/10 px-1.5 py-0.5 text-[11px] font-medium text-accent-text">
+                <span className="agent-pulse-dot size-1.5 rounded-circle bg-accent-strong" />
+                {activeRuns.length === 1
+                  ? `${activeRuns[0]!.agentName} ${agentText(locale, 'statusRunning')}`
+                  : agentText(locale, 'runningCount', { count: activeRuns.length })}
+              </span>
+            )}
             {project && <ProjectName project={project} className="py-0.5 pr-1.5" />}
             <TaskTags task={task} />
           </div>

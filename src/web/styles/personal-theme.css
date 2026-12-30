@@ -1,0 +1,222 @@
+/* Personal theme & Chinese typography polish (isolated from upstream tokens).
+ * Follows frontend-cn-design.md: crisp warm-paper light palette, explicit CJK font stack,
+ * zero negative letter-spacing on Chinese text, heading weights <= 600, tabular numbers,
+ * layered card elevation, subtle column status accent bars, and safe mobile layout.
+ */
+
+@theme static {
+	--color-paper: #F4F5F7;
+	--color-surface: #FFFFFF;
+	--color-surface-2: #EBEEF2;
+	--color-hover: #E5EAF0;
+	--color-line: #D7DEE7;
+	--color-line-soft: #E7ECF2;
+	--color-ink: #132334;
+	--color-ink-2: #46586B;
+	--color-ink-3: #5C6F82;
+	--color-on-ink: #FFFFFF;
+	--color-accent: #00B5BF;
+	--color-accent-strong: #0A7E86;
+	--color-accent-text: #076A71;
+	--color-you: #955300;
+	--color-you-bg: #FEF3DF;
+	--color-blocked: #B42318;
+	--color-blocked-bg: #FEECEB;
+	--color-done: #0D7A56;
+	--color-done-bg: #E6F6EF;
+}
+
+.dark {
+	color-scheme: dark;
+	--color-paper: #0A131C;
+	--color-surface: #101D29;
+	--color-surface-2: #162636;
+	--color-hover: #1C3042;
+	--color-line: #253A4E;
+	--color-line-soft: #1B2D3E;
+	--color-ink: #E6EEF5;
+	--color-ink-2: #A9BAC9;
+	--color-ink-3: #8398AA;
+	--color-on-ink: #0A131C;
+	--color-accent: #00C0C9;
+	--color-accent-strong: #19B5BD;
+	--color-accent-text: #3FD4DC;
+	--color-you: #F3B95A;
+	--color-you-bg: #2F2410;
+	--color-blocked: #F28B82;
+	--color-blocked-bg: #36181B;
+	--color-done: #4FD1A5;
+	--color-done-bg: #102D24;
+}
+
+/* Chinese UI typography discipline */
+html,
+body {
+	font-family: var(--font-sans);
+	letter-spacing: 0;
+	text-rendering: optimizeLegibility;
+	-webkit-font-smoothing: antialiased;
+	-moz-osx-font-smoothing: grayscale;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+	letter-spacing: 0;
+	font-weight: 600;
+}
+
+/* Reading prose inside task descriptions, plans, notes, and docs */
+.wmde-markdown {
+	font-family: var(--font-sans) !important;
+	font-size: 15.5px !important;
+	line-height: 1.75 !important;
+	letter-spacing: 0 !important;
+	color: var(--color-ink);
+	max-width: 72ch;
+}
+
+.wmde-markdown p,
+.wmde-markdown li {
+	line-height: 1.75;
+}
+
+.wmde-markdown h1,
+.wmde-markdown h2,
+.wmde-markdown h3,
+.wmde-markdown h4 {
+	font-weight: 600 !important;
+	letter-spacing: 0 !important;
+	color: var(--color-ink);
+}
+
+.wmde-markdown code,
+.wmde-markdown pre {
+	font-family: var(--font-mono) !important;
+}
+
+.tabular-nums,
+time,
+[data-count] {
+	font-variant-numeric: tabular-nums;
+}
+
+/* Kanban column frames: subtle top semantic accent stripe */
+[data-motion-group] {
+	position: relative;
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+	overflow: hidden;
+}
+
+.dark [data-motion-group] {
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+[data-motion-group]::before {
+	content: "";
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	height: 2.5px;
+	background: var(--color-line);
+	opacity: 0.9;
+	pointer-events: none;
+}
+
+[data-motion-group="In Progress"]::before,
+[data-motion-group="进行中"]::before {
+	background: var(--color-accent-strong);
+}
+
+[data-motion-group="Done"]::before,
+[data-motion-group="已完成"]::before {
+	background: var(--color-done);
+}
+
+[data-motion-group="Blocked"]::before,
+[data-motion-group="阻塞"]::before {
+	background: var(--color-blocked);
+}
+
+/* Elevated Kanban card feel with restrained hover lift */
+[data-task-card] {
+	box-shadow:
+		0 1px 2px rgba(19, 35, 52, 0.045),
+		0 0 0 1px rgba(19, 35, 52, 0.015);
+	transition:
+		transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+		box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1),
+		border-color 160ms ease;
+}
+
+[data-task-card]:hover {
+	transform: translateY(-1px);
+	box-shadow:
+		0 4px 12px rgba(19, 35, 52, 0.07),
+		0 1px 3px rgba(19, 35, 52, 0.05);
+}
+
+.dark [data-task-card] {
+	box-shadow:
+		0 1px 2px rgba(0, 0, 0, 0.25),
+		0 0 0 1px rgba(255, 255, 255, 0.02);
+}
+
+.dark [data-task-card]:hover {
+	box-shadow:
+		0 6px 18px rgba(0, 0, 0, 0.35),
+		0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+/* Running agent indicator pulse (honors reduced motion) */
+@keyframes agent-pulse {
+	0%,
+	100% {
+		opacity: 1;
+		transform: scale(1);
+	}
+	50% {
+		opacity: 0.45;
+		transform: scale(0.85);
+	}
+}
+
+.agent-pulse-dot {
+	animation: agent-pulse 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.agent-pulse-dot {
+		animation: none;
+	}
+	[data-task-card]:hover {
+		transform: none;
+	}
+}
+
+/* Clean mobile scrolling without horizontal bleed at 390px */
+@media (max-width: 640px) {
+	body {
+		overflow-x: clip;
+	}
+}
+
+/* Notification toast entrance animation */
+@keyframes toast-slide-in {
+	from {
+		opacity: 0;
+		transform: translateX(18px) scale(0.98);
+	}
+	to {
+		opacity: 1;
+		transform: translateX(0) scale(1);
+	}
+}
+
+.agent-toast-enter {
+	animation: toast-slide-in 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}

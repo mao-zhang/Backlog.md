@@ -26,6 +26,9 @@ import TaskRouteNotice from './components/TaskRouteNotice';
 import { I18nProvider, useI18n } from './contexts/I18nContext';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { ProjectProvider } from './contexts/ProjectContext';
+import { AgentNotificationsProvider } from './contexts/AgentNotificationsContext';
+import { NotificationToastStack } from './components/agent/NotificationToastStack';
+import { AgentDispatchModal } from './components/agent/AgentDispatchModal';
 import { TaskIdIndexProvider } from './contexts/TaskIdIndexContext';
 import { AddressBarLocationProvider } from './contexts/AddressBarLocationContext';
 import {
@@ -294,6 +297,14 @@ export function AppContent({
   const handleNewDraft = () => setCreation({ isDraft: true, presentation: 'panel' });
   const handleOpenTask = useOpenTask();
   const closeTaskPage = useCloseTaskRoute(overviewProject);
+  const openTaskById = useCallback(
+    (taskId: string) => {
+      const target = tasksRef.current.find((item) => item.id.toUpperCase() === taskId.toUpperCase());
+      if (target) handleOpenTask(target);
+      else navigate(`/tasks/${encodeURIComponent(taskId)}`);
+    },
+    [handleOpenTask, navigate],
+  );
 
   // The new task has no address yet. Following a link leaves the form after its discard check.
   useEffect(() => setCreation(null), [location.pathname, location.search]);
@@ -458,6 +469,20 @@ export function AppContent({
         void refreshMilestoneData();
       } else if (data === "config-updated") {
         void loadAllData();
+      } else if (typeof data === "string") {
+        try {
+          const parsed = JSON.parse(data) as { type?: string };
+          if (parsed?.type === "notification" || parsed?.type === "agent-run-updated") {
+            window.dispatchEvent(new CustomEvent("backlog:ws-event", { detail: parsed }));
+          }
+        } catch {
+          // Ignore non-JSON messages.
+        }
+      } else if (data && typeof data === "object") {
+        const parsed = data as { type?: string };
+        if (parsed.type === "notification" || parsed.type === "agent-run-updated") {
+          window.dispatchEvent(new CustomEvent("backlog:ws-event", { detail: parsed }));
+        }
       }
     },
     onDisconnect() {
@@ -652,6 +677,7 @@ export function AppContent({
   return (
     <ProjectProvider config={config}>
       <TaskIdIndexProvider tasks={tasks} docs={docs} decisions={decisions}>
+        <AgentNotificationsProvider tasks={tasks} isLoaded={hasLoadedDataRef.current && !isLoading} onOpenTaskById={openTaskById}>
         {overviewTask ? taskPage : <Routes location={pageLocation}>
           <Route
             path="/"
@@ -709,6 +735,9 @@ export function AppContent({
           }
         />
       )}
+      <NotificationToastStack onOpenTaskById={openTaskById} />
+      <AgentDispatchModal />
+      </AgentNotificationsProvider>
       </TaskIdIndexProvider>
     </ProjectProvider>
   );
